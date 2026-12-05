@@ -221,3 +221,11 @@ __marimo__/
 
 # Streamlit
 .streamlit/secrets.toml
+
+# Local datasets and generated experiment artifacts
+/data/raw/*
+/data/processed/*
+/experiments/runs/*
+**/node_modules/
+**/dist/
+*.tar.gz

@@ -1,0 +1,27 @@
+[build-system]
+requires = ["setuptools>=78"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "deepcase-x"
+version = "0.1.0"
+description = "GRU GraphSAGE attention model with original DeepCASE DBSCAN grouping"
+requires-python = ">=3.12"
+dependencies = ["torch==2.15.0", "torch-geometric==2.8.1", "numpy==2.5.5", "scipy==1.18.1", "scikit-learn==1.9.1", "tqdm>=4.70", "threadpoolctl==3.8.0"]
+
+[tool.setuptools.packages.find]
+where = ["src"]
+include = ["deepcase_x*"]
+
+[tool.setuptools.package-data]
+"deepcase_x.vendor.original" = ["LICENSE", "provenance.json"]
+"deepcase_x.preprocessing" = ["phase3_filter.c"]
+
+[project.scripts]
+deepcase-preprocess = "deepcase_x.preprocessing.generate_graphs:main"
+deepcase-train = "deepcase_x.training.train:main"
+deepcase-cluster = "deepcase_x.interpreter.cluster:main"
+deepcase-export = "deepcase_x.evaluation.export_graphs:main"
+
+[project.optional-dependencies]
+plots = ["matplotlib==3.11.1"]

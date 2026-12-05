@@ -1,0 +1,143 @@
+{
+  "source": "Tests/deepcase-test-exp1",
+  "artifacts": [
+    {
+      "source": "deepcase-gnn-exp1/exp1-data/predictions_matched.csv",
+      "destination": "data/processed/lanl/predictions_matched.csv",
+      "bytes": 679334,
+      "sha256": "ef87768898f6bc91d26573b2361aec809fdb9545c23c277e641b208164fbbf38"
+    },
+    {
+      "source": "deepcase-gnn-exp1/exp1-data/vocabulary.json",
+      "destination": "data/processed/lanl/vocabulary.json",
+      "bytes": 2017,
+      "sha256": "5e4533072196f55bd29d8274314bb997f9b40860aaf320363dba6ccd87e7cf78"
+    },
+    {
+      "source": "deepcase-gnn-exp1/exp1-data/graph_cache/graphs.pt",
+      "destination": "data/processed/lanl/graph_cache/graphs.pt",
+      "bytes": 289487501,
+      "sha256": "e7dab3ed2f200d8f911b51fbe9db466fe7f271f9f34b0887a2d3b514d6d72f8f"
+    },
+    {
+      "source": "deepcase-gnn-exp1/exp1-data/graph_cache/audit.json",
+      "destination": "data/processed/lanl/graph_cache/audit.json",
+      "bytes": 1251,
+      "sha256": "8e54db7d007d798bf5f8980d0c9d773bcb0f8dc9e0dfe68ac31e2b853b14a144"
+    },
+    {
+      "source": "deepcase/runs/hybrid/attention.npz",
+      "destination": "experiments/runs/hybrid/attention.npz",
+      "bytes": 25589,
+      "sha256": "a776faeb68ce07dc6638041d5d1a2914c70bf210b10ffa333f32690a62fab1f3"
+    },
+    {
+      "source": "deepcase/runs/hybrid/model.pt",
+      "destination": "experiments/runs/hybrid/model.pt",
+      "bytes": 332245,
+      "sha256": "1de2ff11939061b33dca349c586321f8ba446d9afe2c63f468b5384668c8b7e8"
+    },
+    {
+      "source": "deepcase/runs/hybrid/clusters.csv",
+      "destination": "experiments/runs/hybrid/clusters.csv",
+      "bytes": 675695,
+      "sha256": "ab09732a71fbd9e221d3212525e93b8ec34947d47a9b110f472664f7d136686f"
+    },
+    {
+      "source": "deepcase/runs/hybrid/graph_views.json",
+      "destination": "experiments/runs/hybrid/graph_views.json",
+      "bytes": 9560981,
+      "sha256": "d2ae296c44fc6168e9bf3388671ae4b700bf1c0143c16747095b89a00a0c7c1a"
+    },
+    {
+      "source": "deepcase/runs/hybrid/results.md",
+      "destination": "experiments/runs/hybrid/results.md",
+      "bytes": 999,
+      "sha256": "786e5cad4368730fd28c453b7d3bad31744075cc0eea17e4fc1addf3d767eedf"
+    },
+    {
+      "source": "deepcase/runs/hybrid/clusters.json",
+      "destination": "experiments/runs/hybrid/clusters.json",
+      "bytes": 4816,
+      "sha256": "ea29fd594ea748dd540af8527f58812ad512b4bd34e7f23a3cc709b87ebff67b"
+    },
+    {
+      "source": "deepcase/runs/hybrid_epochs30/attention.npz",
+      "destination": "experiments/runs/hybrid_epochs30/attention.npz",
+      "bytes": 25589,
+      "sha256": "a776faeb68ce07dc6638041d5d1a2914c70bf210b10ffa333f32690a62fab1f3"
+    },
+    {
+      "source": "deepcase/runs/hybrid_epochs30/model.pt",
+      "destination": "experiments/runs/hybrid_epochs30/model.pt",
+      "bytes": 332245,
+      "sha256": "1de2ff11939061b33dca349c586321f8ba446d9afe2c63f468b5384668c8b7e8"
+    },
+    {
+      "source": "deepcase/runs/hybrid_epochs30/clusters.csv",
+      "destination": "experiments/runs/hybrid_epochs30/clusters.csv",
+      "bytes": 675695,
+      "sha256": "ab09732a71fbd9e221d3212525e93b8ec34947d47a9b110f472664f7d136686f"
+    },
+    {
+      "source": "deepcase/runs/hybrid_epochs30/graph_views.json",
+      "destination": "experiments/runs/hybrid_epochs30/graph_views.json",
+      "bytes": 9560981,
+      "sha256": "d2ae296c44fc6168e9bf3388671ae4b700bf1c0143c16747095b89a00a0c7c1a"
+    },
+    {
+      "source": "deepcase/runs/hybrid_epochs30/clusters.json",
+      "destination": "experiments/runs/hybrid_epochs30/clusters.json",
+      "bytes": 5158,
+      "sha256": "26c558c75d9a2b736115013e538bc48355ef9854c6b13a8add8419ef944117cb"
+    },
+    {
+      "source": "deepcase-gnn-exp1/runs/epochs30/model.pt",
+      "destination": "experiments/runs/baseline-gnn-exp1/model.pt",
+      "bytes": 214914,
+      "sha256": "468f17623386bb92aa35b24de8345e88e6a1760abc41140121e92527e092ea01"
+    },
+    {
+      "source": "deepcase-gnn-exp1/runs/epochs30/interpreter.npz",
+      "destination": "experiments/runs/baseline-gnn-exp1/interpreter.npz",
+      "bytes": 3633208,
+      "sha256": "79105eaf4579e05dcd730577a974e74a78b7af9aed547ec97a092b51553fd28f"
+    },
+    {
+      "source": "deepcase-gnn-exp1/runs/epochs30/metrics.json",
+      "destination": "experiments/runs/baseline-gnn-exp1/metrics.json",
+      "bytes": 1837,
+      "sha256": "ff8188dac2286c5c726f301bc1c3f9d8806e6111d1226dd5b69b8d53b5d793c8"
+    },
+    {
+      "source": "deepcase-gnn-exp1/runs/epochs30/results.md",
+      "destination": "experiments/runs/baseline-gnn-exp1/results.md",
+      "bytes": 2970,
+      "sha256": "3bad648c327b80b8376f9c239aaa2f24dc302c432eeca100915169cce41d188d"
+    },
+    {
+      "source": "deepcase-gnn-exp1/runs/epochs30/validation.npz",
+      "destination": "experiments/runs/baseline-gnn-exp1/validation.npz",
+      "bytes": 10391,
+      "sha256": "7459586406df4bf2d3019f0ffd156fa10413d6323382ba09505336dfc0484ed9"
+    },
+    {
+      "source": "deepcase-gnn-exp1/test_validation/results/predictions.csv",
+      "destination": "experiments/runs/baseline-gnn-exp1/evaluation/predictions.csv",
+      "bytes": 599412,
+      "sha256": "2e267036ce86b68ccc066f8923e57280195d1396e6ca9cfcfe66abd5f6553c68"
+    },
+    {
+      "source": "deepcase-gnn-exp1/test_validation/results/metrics.json",
+      "destination": "experiments/runs/baseline-gnn-exp1/evaluation/metrics.json",
+      "bytes": 1248,
+      "sha256": "882ff2a49169207cea23c0d8360a9c0ad410cca194ad54682b46e239a847e5bf"
+    },
+    {
+      "source": "deepcase-gnn-exp1/test_validation/results/results.md",
+      "destination": "experiments/runs/baseline-gnn-exp1/evaluation/results.md",
+      "bytes": 2295,
+      "sha256": "5f83f0fc040808b2fb5f26a49763aaaf15bd15a6279232a4847b7cf0d8ae962b"
+    }
+  ]
+}
