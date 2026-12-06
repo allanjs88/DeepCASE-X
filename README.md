@@ -146,3 +146,5 @@ cd web && pnpm build
 Tests use synthetic data and temporary directories. They do not require the full
 LANL logs. See [migration notes](docs/migration.md) and
 [SageMaker deployment](deployment/sagemaker/README.md).
+
+The complete AWS setup history and next steps are in the [SageMaker walkthrough](docs/sagemaker-setup-walkthrough.md). Deployment values live in the ignored `.env`; `.env.example` provides placeholders.

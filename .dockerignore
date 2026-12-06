@@ -9,3 +9,10 @@ data/raw
 data/processed
 experiments/runs
 images
+
+.env
+.env.*
+**/.env
+**/.env.*
+.aws
+**/.aws

@@ -114,3 +114,62 @@ class SageMakerTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class ExperimentOneAdapterTest(unittest.TestCase):
+    def test_baseline_runs_and_exports_reports_to_existing_empty_model_dir(self):
+        from tests.test_pipeline import fixture
+
+        entry = load("entrypoint")
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            fixture(root / "graphs.pt")
+            output = root / "model"
+            output.mkdir()  # SageMaker supplies this directory.
+            params = root / "hyperparameters.json"
+            params.write_text(
+                json.dumps(
+                    {
+                        "experiment": "gnn-exp1",
+                        "epochs": "1",
+                        "device": "cpu",
+                        "batch-size": "2",
+                    }
+                )
+            )
+            with patch.dict(
+                "os.environ",
+                {
+                    "DEEPCASE_HYPERPARAMETERS": str(params),
+                    "SM_CHANNEL_GRAPHS": str(root),
+                    "SM_MODEL_DIR": str(output),
+                },
+            ):
+                entry.main(["train"])
+                expected = {
+                    "model.pt",
+                    "interpreter.npz",
+                    "validation.npz",
+                    "metrics.json",
+                    "results.md",
+                    "results.png",
+                    "results.svg",
+                }
+                self.assertTrue(expected.issubset({p.name for p in output.iterdir()}))
+                self.assertEqual(
+                    json.loads((output / "metrics.json").read_text())["device"], "cpu"
+                )
+                with self.assertRaises(FileExistsError):
+                    entry.main(["train"])
+
+    def test_baseline_rejects_hybrid_only_hyperparameters(self):
+        with self.assertRaisesRegex(ValueError, "Unsupported Experiment 1"):
+            load("entrypoint").run_baseline({"learning-rate": "0.1"}, "/in", "/out", [])
+
+    def test_unknown_experiment_does_not_train(self):
+        with tempfile.TemporaryDirectory() as temp:
+            params = Path(temp) / "hyperparameters.json"
+            params.write_text('{"experiment":"typo"}')
+            with patch.dict("os.environ", {"DEEPCASE_HYPERPARAMETERS": str(params)}):
+                with self.assertRaisesRegex(ValueError, "Unknown experiment"):
+                    load("entrypoint").main(["train"])

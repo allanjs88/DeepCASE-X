@@ -3,6 +3,7 @@
 import argparse
 import json
 import os
+import shutil
 import sys
 import tarfile
 import tempfile
@@ -27,6 +28,32 @@ def training_arguments(config, channel, output):
     for name, value in config.items():
         args.extend([f"--{name}", str(value)])
     return args
+
+
+def run_baseline(config, channel, output, extra_args):
+    """Run exp1 in a fresh directory, then publish model, metrics, and plots."""
+    from deepcase_x.artifacts import new_output
+    from deepcase_x.baselines.gnn_exp1.main import main as train
+    from deepcase_x.baselines.gnn_exp1.plot_results import main as plot
+
+    allowed = {"epochs", "limit", "batch-size", "device"}
+    unknown = set(config) - allowed
+    if unknown:
+        raise ValueError(f"Unsupported Experiment 1 hyperparameters: {sorted(unknown)}")
+    # Help must not create output directories or start a job.
+    if "--help" in extra_args or "-h" in extra_args:
+        train(["--help"])
+        return
+    destination = new_output(output)
+    with tempfile.TemporaryDirectory(prefix="deepcase-exp1-") as temp:
+        run = Path(temp) / "run"
+        defaults = training_arguments(config, channel, run)
+        train(defaults + extra_args)
+        plot(["--run", str(run)])
+        for artifact in run.iterdir():
+            if artifact.is_file():
+                shutil.copy2(artifact, destination / artifact.name)
+    print(f"Experiment 1 model, metrics, and plots saved to {destination}", flush=True)
 
 
 def extract_model(archive, destination):
@@ -54,20 +81,26 @@ def main(argv=None):
         raise ValueError("Expected train, preprocess, or cluster")
     command, args = argv[0], argv[1:]
     if command == "train":
-        from deepcase_x.training.train import main as run
-
         config_path = Path(
             os.environ.get(
                 "DEEPCASE_HYPERPARAMETERS", "/opt/ml/input/config/hyperparameters.json"
             )
         )
         config = json.loads(config_path.read_text()) if config_path.exists() else {}
-        defaults = training_arguments(
-            config,
-            os.environ.get("SM_CHANNEL_GRAPHS", "/opt/ml/input/data/graphs"),
-            os.environ.get("SM_MODEL_DIR", "/opt/ml/model"),
+        experiment = config.pop(
+            "experiment", os.environ.get("DEEPCASE_EXPERIMENT", "hybrid")
         )
-        run(defaults + args)
+        channel = os.environ.get("SM_CHANNEL_GRAPHS", "/opt/ml/input/data/graphs")
+        output = os.environ.get("SM_MODEL_DIR", "/opt/ml/model")
+        print(f"Experiment: {experiment}", flush=True)
+        if experiment == "gnn-exp1":
+            run_baseline(config, channel, output, args)
+        elif experiment == "hybrid":
+            from deepcase_x.training.train import main as run
+
+            run(training_arguments(config, channel, output) + args)
+        else:
+            raise ValueError(f"Unknown experiment: {experiment}")
     elif command == "preprocess":
         from deepcase_x.preprocessing.generate_graphs import main as run
 

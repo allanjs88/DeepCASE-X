@@ -12,14 +12,14 @@ matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 
 
-def main():
+def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument(
         "--run",
         type=Path,
         default=project_root() / "experiments/runs/baseline-gnn-exp1",
     )
-    args = parser.parse_args()
+    args = parser.parse_args(argv)
     metrics = json.loads((args.run / "metrics.json").read_text())
     history = metrics["history"]
     epochs = [row["epoch"] for row in history]
@@ -36,7 +36,11 @@ def main():
         layout="constrained",
         gridspec_kw={"width_ratios": [1.5, 1]},
     )
-    fig.suptitle("DeepCASE Phase 3 — training and development validation", fontsize=16)
+    fig.suptitle(
+        "DeepCASE Phase 3 — training and development validation"
+        + (" (SMOKE TEST)" if metrics.get("smoke_run") else ""),
+        fontsize=16,
+    )
     loss_ax.plot(
         epochs,
         [r["training_nll"] for r in history],
@@ -63,7 +67,8 @@ def main():
     loss_ax.annotate(
         f"Selected epoch {best['epoch']}\nNLL = {best['validation_nll']:.4f}",
         xy=(best["epoch"], best["validation_nll"]),
-        xytext=(7, 0.37),
+        xytext=(0.04, 0.80),
+        textcoords="axes fraction",
         arrowprops={"arrowstyle": "->", "color": "#475569"},
     )
     loss_ax.set(

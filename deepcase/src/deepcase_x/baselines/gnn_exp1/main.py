@@ -18,7 +18,7 @@ from ...device import cpu_state_dict
 ROOT = project_root()
 
 
-def main():
+def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument(
         "--cache",
@@ -32,7 +32,7 @@ def main():
     parser.add_argument("--limit", type=int, help="Small subset for a smoke run only")
     parser.add_argument("--device", choices=("auto", "cpu", "cuda"), default="auto")
     parser.add_argument("--batch-size", type=int, default=128)
-    args = parser.parse_args()
+    args = parser.parse_args(argv)
     if (
         args.batch_size < 1
         or args.epochs < 1

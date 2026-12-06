@@ -229,3 +229,7 @@ __marimo__/
 **/node_modules/
 **/dist/
 *.tar.gz
+
+# Local deployment configuration and secrets
+.env.*
+!.env.example
