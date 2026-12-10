@@ -148,3 +148,5 @@ LANL logs. See [migration notes](docs/migration.md) and
 [SageMaker deployment](deployment/sagemaker/README.md).
 
 The complete AWS setup history and next steps are in the [SageMaker walkthrough](docs/sagemaker-setup-walkthrough.md). Deployment values live in the ignored `.env`; `.env.example` provides placeholders.
+
+For presenting from another Mac, see [macOS presentation access](docs/macos-presentation-access.md) for installation, AWS login, the localhost tunnel, and shutdown commands.

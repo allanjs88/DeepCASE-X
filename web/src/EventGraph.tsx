@@ -1,9 +1,9 @@
 import {useEffect, useState} from 'react';
 type Node = {id:number;label:string;role:string;tokens:number[];length:number};
 type Graph = {nodes:Node[];edges:{source:number;destination:number;count:number}[];target:{source:number;destination:number};vocabulary:Record<string,string>;note:string;window_seconds:number};
-export default function EventGraph({line}:{line:number}) {
+export default function EventGraph({line,base='/api/graphs'}:{line:number;base?:string}) {
  const [graph,setGraph]=useState<Graph>();const [selected,setSelected]=useState(0);const [error,setError]=useState('');
- useEffect(()=>{const c=new AbortController();setGraph(undefined);setError('');fetch(`/api/graphs/${line}`,{signal:c.signal}).then(async r=>{const data=await r.json();if(!r.ok)throw new Error(data.detail);return data;}).then(g=>{setGraph(g);setSelected(g.target.source);}).catch(e=>{if(e.name!=='AbortError')setError(e.message);});return()=>c.abort();},[line]);
+ useEffect(()=>{const c=new AbortController();setGraph(undefined);setError('');fetch(`${base}/${line}`,{signal:c.signal}).then(async r=>{const data=await r.json();if(!r.ok)throw new Error(data.detail);return data;}).then(g=>{setGraph(g);setSelected(g.target.source);}).catch(e=>{if(e.name!=='AbortError')setError(e.message);});return()=>c.abort();},[line,base]);
  if(error)return <p role="alert" className="error">{error}</p>;
  if(!graph)return <p role="status">Loading event graph…</p>;
  const positions=graph.nodes.map((_,i)=>({x:350+240*Math.cos(2*Math.PI*i/graph.nodes.length),y:190+135*Math.sin(2*Math.PI*i/graph.nodes.length)}));

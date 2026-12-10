@@ -2,6 +2,9 @@ import React, { useEffect, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import './style.css';
 import Clusters from './Clusters';
+import TrainingResults from './TrainingResults';
+import EventGraph from './EventGraph';
+import EmbeddingClusters from './EmbeddingClusters';
 type Outcome = 'TP' | 'FN' | 'FP' | 'TN';
 type Group = { id: Outcome; label: string; count: number };
 type Summary = { events: number; alerts: number; precision: number; recall: number; f1: number; false_alert_rate: number; groups: Group[]; note: string };
@@ -14,7 +17,8 @@ async function get<T>(path: string, signal: AbortSignal): Promise<T> {
 }
 const number = (n: number) => n.toLocaleString();
 const percent = (n: number) => `${(n * 100).toFixed(2)}%`;
-function OutcomeExplorer() {
+function OutcomeExplorer({development=false}:{development?:boolean}) {
+  const base = development ? '/api/training' : '/api';
   const [summary, setSummary] = useState<Summary>();
   const [group, setGroup] = useState<Outcome | ''>('');
   const [search, setSearch] = useState('');
@@ -28,24 +32,24 @@ function OutcomeExplorer() {
   const [refresh, setRefresh] = useState(0);
   useEffect(() => {
     const controller = new AbortController();
-    get<Summary>('/api/summary', controller.signal).then(setSummary).catch(e => { if(e.name !== 'AbortError') setError(e.message); });
+    get<Summary>(`${base}/summary`, controller.signal).then(setSummary).catch(e => { if(e.name !== 'AbortError') setError(e.message); });
     return () => controller.abort();
-  }, [refresh]);
+  }, [refresh, base]);
   useEffect(() => {
     const controller = new AbortController(); setLoading(true); setError('');
     const timer = setTimeout(() => {
       const query = new URLSearchParams({ search, offset: String(page * 25), limit: '25' });
       if (group) query.set('outcome', group);
-      Promise.all([get<{total: number; items: Event[]}>(`/api/events?${query}`, controller.signal),
-        get<{items: Pair[]}>(`/api/connections${group ? `?outcome=${group}` : ''}`, controller.signal)])
+      Promise.all([get<{total: number; items: Event[]}>(`${base}/events?${query}`, controller.signal),
+        get<{items: Pair[]}>(`${base}/connections${group ? `?outcome=${group}` : ''}`, controller.signal)])
         .then(([data, connections]) => { setEvents(data.items); setTotal(data.total); setPairs(connections.items); setLoading(false); })
         .catch(e => { if (e.name !== 'AbortError') { setError(e.message); setLoading(false); } });
     }, 180);
     return () => { clearTimeout(timer); controller.abort(); };
-  }, [group, search, page, refresh]);
+  }, [group, search, page, refresh, base]);
   function choose(value: Outcome | '') { setGroup(value); setPage(0); setSelected(undefined); }
   return <div className="app">
-    <aside><div className="brand"><span className="logo">D</span> DeepCASE</div><p className="eyebrow">EXPERIMENT 01</p><div className="nav-active">Classification explorer</div><div className="sidebar-note">GRU + GraphSAGE<br/>Saved evaluation results<br/><strong>Read-only workspace</strong></div></aside>
+    <aside><div className="brand"><span className="logo">D</span> DeepCASE</div><p className="eyebrow">EXPERIMENT 01</p><div className="nav-active">Classification explorer</div><div className="sidebar-note">GRU + GraphSAGE<br/>{development ? 'Development results' : 'Later-event evaluation'}<br/><strong>Read-only workspace</strong></div></aside>
     <main><header><div><p className="eyebrow">MODEL OBSERVABILITY / LANL</p><h1>From events to outcomes.</h1><p className="subtitle">Explore the final decisions of your DeepCASE experiment.</p></div><button onClick={() => setRefresh(v => v + 1)}>Refresh data</button></header>
       {error && <div className="error" role="alert">{error} <button onClick={() => setRefresh(v => v + 1)}>Retry</button></div>}
       {summary && <><section className="metrics">{[['Events evaluated', number(summary.events)], ['Precision', percent(summary.precision)], ['Recall', percent(summary.recall)], ['F1 score', percent(summary.f1)]].map(([label, value]) => <div key={label}><span>{label}</span><strong>{value}</strong></div>)}</section>
@@ -54,12 +58,17 @@ function OutcomeExplorer() {
       <section className="panel"><div className="section-title"><div><h2>Event explorer <span className="tag">{number(total)}</span></h2><p>Select an event to view its classification details.</p></div><input aria-label="Search events" placeholder="Search host, user, or auth row…" value={search} onChange={e => {setSearch(e.target.value);setPage(0);}}/></div>
       {loading ? <p role="status">Loading events…</p> : <div className="table-wrap"><table><thead><tr><th>Auth row</th><th>Source → destination</th><th>Time (s)</th><th>Novelty score</th><th>Decision</th><th>Outcome</th></tr></thead><tbody>{events.map(e => <tr key={e.input_line}><td><button className="link" onClick={()=>setSelected(e)}>{e.input_line}</button></td><td>{e.source_computer} → {e.destination_computer}</td><td>{e.timestamp}</td><td>{e.novelty_score.toFixed(3)}</td><td>{e.alert ? 'Alert' : 'No alert'}</td><td><span className={`pill ${e.outcome}`}>{e.outcome}</span></td></tr>)}</tbody></table>{!events.length && <p>No events match this selection.</p>}</div>}
       <footer><span>Page {page+1} of {Math.max(1,Math.ceil(total/25))}</span><div><button disabled={page===0 || loading} onClick={()=>setPage(p=>p-1)}>Previous</button><button disabled={(page+1)*25>=total || loading} onClick={()=>setPage(p=>p+1)}>Next</button></div></footer></section>
-      <p className="note">Later-event evaluation from the same previously studied campaign. Nonmatches are sampled; these metrics do not describe all LANL activity.</p>
-      {selected && <section className="detail panel" aria-label="Selected event"><div className="section-title"><h2>Event {selected.input_line}</h2><button onClick={()=>setSelected(undefined)}>Close details</button></div><dl>{Object.entries(selected).map(([key,value])=><React.Fragment key={key}><dt>{key.replaceAll('_',' ')}</dt><dd>{value}</dd></React.Fragment>)}</dl></section>}
+      <p className="note">{development ? 'These events were used to tune the alert threshold. They are not independent test results.' : 'Later-event evaluation from the same previously studied campaign. Nonmatches are sampled; these metrics do not describe all LANL activity.'}</p>
+      {selected && <section className="detail panel" aria-label="Selected event"><div className="section-title"><h2>Event {selected.input_line}</h2><button onClick={()=>setSelected(undefined)}>Close details</button></div><dl>{Object.entries(selected).map(([key,value])=><React.Fragment key={key}><dt>{key.replaceAll('_',' ')}</dt><dd>{value}</dd></React.Fragment>)}</dl>{development && <EventGraph line={selected.input_line} base="/api/training/graphs"/>}</section>}
     </main></div>;
 }
 function App(){
- const [view,setView]=useState<'clusters'|'outcomes'>('clusters');
- return <><nav className="view-switch" aria-label="Choose experiment"><button className={view==='clusters'?'active':''} onClick={()=>setView('clusters')}>Hybrid interpreter clusters</button><button className={view==='outcomes'?'active':''} onClick={()=>setView('outcomes')}>Baseline: GNN exp1 outcomes</button></nav>{view==='clusters'?<Clusters/>:<OutcomeExplorer/>}</>;
+ const [view,setView]=useState<'training'|'events'|'embeddings'|'clusters'|'outcomes'>('training');
+ const [mode,setMode]=useState<string>();
+ const [error,setError]=useState('');
+ useEffect(()=>{const c=new AbortController();get<{review_mode:string}>('/api/config',c.signal).then(data=>setMode(data.review_mode)).catch(e=>{if(e.name!=='AbortError')setError(e.message);});return()=>c.abort();},[]);
+ if(error)return <p role="alert" className="error">{error}</p>;
+ if(!mode)return <p role="status">Loading workspace…</p>;
+ return <><nav className="view-switch" aria-label="Experiment results"><button className={view==='training'?'active':''} onClick={()=>setView('training')}>Experiment 1 training</button><button className={view==='events'?'active':''} onClick={()=>setView('events')}>Experiment 1 events &amp; connections</button><button className={view==='embeddings'?'active':''} onClick={()=>setView('embeddings')}>Exploratory clusters</button>{mode==='hybrid'&&<><button className={view==='clusters'?'active':''} onClick={()=>setView('clusters')}>Hybrid interpreter clusters</button><button className={view==='outcomes'?'active':''} onClick={()=>setView('outcomes')}>Later-event baseline evaluation</button></>}</nav>{view==='training'?<TrainingResults/>:view==='events'?<OutcomeExplorer key="development" development/>:view==='embeddings'?<EmbeddingClusters/>:view==='clusters'?<Clusters/>:<OutcomeExplorer key="later"/>}</>;
 }
 createRoot(document.getElementById('root')!).render(<App/>);

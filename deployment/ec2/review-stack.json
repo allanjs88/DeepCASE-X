@@ -1,0 +1,282 @@
+{
+  "AWSTemplateFormatVersion": "2010-09-09",
+  "Description": "Single DeepCASE Experiment 1 results server; Session Manager access, no inbound ports.",
+  "Metadata": {
+    "com.aws.cloudformation.Context": {
+      "ref": [
+        "README.md"
+      ],
+      "arch": "ECR review image + existing SageMaker archive in S3 -> EC2; browser access through SSM",
+      "must": [
+        "No public application ingress",
+        "No training on this instance",
+        "Containers need no AWS credentials; IMDS hop limit 1 is deliberate"
+      ]
+    }
+  },
+  "Parameters": {
+    "VpcId": {
+      "Type": "AWS::EC2::VPC::Id"
+    },
+    "SubnetId": {
+      "Type": "AWS::EC2::Subnet::Id"
+    },
+    "AmiId": {
+      "Type": "AWS::SSM::Parameter::Value<AWS::EC2::Image::Id>",
+      "Default": "/aws/service/ami-amazon-linux-latest/al2023-ami-kernel-default-x86_64"
+    },
+    "ArtifactsBucket": {
+      "Type": "String",
+      "AllowedPattern": "[a-z0-9][a-z0-9.-]{1,61}[a-z0-9]"
+    },
+    "ArtifactsKmsKeyArn": {
+      "Type": "String",
+      "AllowedPattern": "arn:aws:kms:[a-z0-9-]+:[0-9]{12}:key/[a-zA-Z0-9-]+"
+    },
+    "AnalysisPrefix": {
+      "Type": "String",
+      "Default": "",
+      "AllowedPattern": "[a-zA-Z0-9/_.-]*"
+    },
+    "ArtifactsKey": {
+      "Type": "String",
+      "AllowedPattern": "[a-zA-Z0-9/_.-]+"
+    },
+    "TrainingJobName": {
+      "Type": "String",
+      "AllowedPattern": "[a-zA-Z0-9](-*[a-zA-Z0-9])*",
+      "MaxLength": 63
+    },
+    "RepositoryName": {
+      "Type": "String",
+      "AllowedPattern": "[a-z0-9][a-z0-9._/-]*"
+    },
+    "ImageDigest": {
+      "Type": "String",
+      "AllowedPattern": "sha256:[a-f0-9]{64}"
+    }
+  },
+  "Conditions": {
+    "HasAnalysis": {
+      "Fn::Not": [
+        {
+          "Fn::Equals": [
+            {
+              "Ref": "AnalysisPrefix"
+            },
+            ""
+          ]
+        }
+      ]
+    }
+  },
+  "Resources": {
+    "Role": {
+      "Type": "AWS::IAM::Role",
+      "Properties": {
+        "AssumeRolePolicyDocument": {
+          "Version": "2012-10-17",
+          "Statement": [
+            {
+              "Effect": "Allow",
+              "Principal": {
+                "Service": "ec2.amazonaws.com"
+              },
+              "Action": "sts:AssumeRole"
+            }
+          ]
+        },
+        "ManagedPolicyArns": [
+          {
+            "Fn::Sub": "arn:${AWS::Partition}:iam::aws:policy/AmazonSSMManagedInstanceCore"
+          }
+        ],
+        "Policies": [
+          {
+            "PolicyName": "ReadReviewArtifacts",
+            "PolicyDocument": {
+              "Version": "2012-10-17",
+              "Statement": [
+                {
+                  "Effect": "Allow",
+                  "Action": "s3:GetObject",
+                  "Resource": [
+                    {
+                      "Fn::Sub": "arn:${AWS::Partition}:s3:::${ArtifactsBucket}/${ArtifactsKey}"
+                    }
+                  ]
+                },
+                {
+                  "Effect": "Allow",
+                  "Action": "sagemaker:DescribeTrainingJob",
+                  "Resource": {
+                    "Fn::Sub": "arn:${AWS::Partition}:sagemaker:${AWS::Region}:${AWS::AccountId}:training-job/${TrainingJobName}"
+                  }
+                },
+                {
+                  "Effect": "Allow",
+                  "Action": "kms:Decrypt",
+                  "Resource": {
+                    "Ref": "ArtifactsKmsKeyArn"
+                  },
+                  "Condition": {
+                    "StringEquals": {
+                      "kms:ViaService": {
+                        "Fn::Sub": "s3.${AWS::Region}.amazonaws.com"
+                      },
+                      "kms:CallerAccount": {
+                        "Ref": "AWS::AccountId"
+                      }
+                    }
+                  }
+                },
+                {
+                  "Effect": "Allow",
+                  "Action": "ecr:GetAuthorizationToken",
+                  "Resource": "*"
+                },
+                {
+                  "Effect": "Allow",
+                  "Action": [
+                    "ecr:BatchCheckLayerAvailability",
+                    "ecr:GetDownloadUrlForLayer",
+                    "ecr:BatchGetImage"
+                  ],
+                  "Resource": {
+                    "Fn::Sub": "arn:${AWS::Partition}:ecr:${AWS::Region}:${AWS::AccountId}:repository/${RepositoryName}"
+                  }
+                }
+              ]
+            }
+          }
+        ]
+      }
+    },
+    "AnalysisPolicy": {
+      "Type": "AWS::IAM::Policy",
+      "Condition": "HasAnalysis",
+      "Properties": {
+        "PolicyName": "ReadExploratoryAnalysis",
+        "Roles": [
+          {
+            "Ref": "Role"
+          }
+        ],
+        "PolicyDocument": {
+          "Version": "2012-10-17",
+          "Statement": [
+            {
+              "Effect": "Allow",
+              "Action": "s3:GetObject",
+              "Resource": [
+                {
+                  "Fn::Sub": "arn:${AWS::Partition}:s3:::${ArtifactsBucket}/${AnalysisPrefix}/event-review.json"
+                },
+                {
+                  "Fn::Sub": "arn:${AWS::Partition}:s3:::${ArtifactsBucket}/${AnalysisPrefix}/embedding-clusters.json"
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    "Profile": {
+      "Type": "AWS::IAM::InstanceProfile",
+      "Properties": {
+        "Roles": [
+          {
+            "Ref": "Role"
+          }
+        ]
+      }
+    },
+    "SecurityGroup": {
+      "Type": "AWS::EC2::SecurityGroup",
+      "Properties": {
+        "GroupDescription": "Review server: no inbound access; Session Manager only",
+        "VpcId": {
+          "Ref": "VpcId"
+        },
+        "SecurityGroupIngress": [],
+        "SecurityGroupEgress": [
+          {
+            "IpProtocol": "-1",
+            "CidrIp": "0.0.0.0/0"
+          }
+        ]
+      }
+    },
+    "Server": {
+      "Type": "AWS::EC2::Instance",
+      "CreationPolicy": {
+        "ResourceSignal": {
+          "Count": 1,
+          "Timeout": "PT20M"
+        }
+      },
+      "Properties": {
+        "ImageId": {
+          "Ref": "AmiId"
+        },
+        "InstanceType": "t3.small",
+        "IamInstanceProfile": {
+          "Ref": "Profile"
+        },
+        "CreditSpecification": {
+          "CPUCredits": "standard"
+        },
+        "MetadataOptions": {
+          "HttpTokens": "required",
+          "HttpPutResponseHopLimit": 1
+        },
+        "NetworkInterfaces": [
+          {
+            "DeviceIndex": "0",
+            "AssociatePublicIpAddress": true,
+            "SubnetId": {
+              "Ref": "SubnetId"
+            },
+            "GroupSet": [
+              {
+                "Ref": "SecurityGroup"
+              }
+            ]
+          }
+        ],
+        "BlockDeviceMappings": [
+          {
+            "DeviceName": "/dev/xvda",
+            "Ebs": {
+              "VolumeSize": 20,
+              "VolumeType": "gp3",
+              "Encrypted": true,
+              "DeleteOnTermination": true
+            }
+          }
+        ],
+        "Tags": [
+          {
+            "Key": "Name",
+            "Value": {
+              "Fn::Sub": "${AWS::StackName}-review"
+            }
+          }
+        ],
+        "UserData": {
+          "Fn::Base64": {
+            "Fn::Sub": "#!/bin/bash\n# CloudFormation substitutes the named template parameters in this script.\nset -euo pipefail\nexport AWS_DEFAULT_REGION='${AWS::Region}'\nexport AWS_SDK_UA_APP_ID=AWSSkill-SageMaker\ndnf install -y docker aws-cfn-bootstrap\ntrap '/opt/aws/bin/cfn-signal -e $? --stack \"${AWS::StackName}\" --resource Server --region \"${AWS::Region}\"' EXIT\nsystemctl enable --now docker amazon-ssm-agent\ninstall -d -m 755 /opt/deepcase/training\naws sagemaker describe-training-job --training-job-name '${TrainingJobName}' \\\n  --output json > /opt/deepcase/job.json\npython3 - <<'CHECK'\nimport json\njob = json.load(open('/opt/deepcase/job.json'))\nassert job['TrainingJobStatus'] == 'Completed', 'Training is not complete'\nassert job['ModelArtifacts']['S3ModelArtifacts'] == 's3://${ArtifactsBucket}/${ArtifactsKey}', 'Artifact URI mismatch'\nCHECK\naws s3 cp 's3://${ArtifactsBucket}/${ArtifactsKey}' /opt/deepcase/model.tar.gz --no-progress\ncat > /opt/deepcase/extract_review.py <<'PYEXTRACT'\n\"\"\"Extract display files only from a SageMaker archive; never deserialize weights.\"\"\"\nimport argparse\nimport json\nimport shutil\nimport tarfile\nfrom pathlib import Path\n\n\ndef extract(archive, description, output):\n    job = json.loads(Path(description).read_text())\n    if job.get('TrainingJobStatus') != 'Completed':\n        raise ValueError('Training job must be Completed')\n    selected = {}\n    with tarfile.open(archive, 'r:gz') as bundle:\n        for member in bundle:\n            name = member.name.removeprefix('./')\n            if name not in {'metrics.json', 'results.png'}:\n                continue\n            if name in selected or not member.isfile() or member.size > 20 * 1024 * 1024:\n                raise ValueError('Invalid or oversized display artifact')\n            selected[name] = member\n        if set(selected) != {'metrics.json', 'results.png'}:\n            raise ValueError('Missing required display artifacts')\n        metrics = json.load(bundle.extractfile(selected['metrics.json']))\n        if metrics.get('smoke_run') is not False:\n            raise ValueError('A full training run is required')\n        output = Path(output)\n        output.mkdir(parents=True, exist_ok=True)\n        for name, member in selected.items():\n            with bundle.extractfile(member) as src, (output / name).open('xb') as dst:\n                shutil.copyfileobj(src, dst)\n            (output / name).chmod(0o644)\n    safe = {k: job[k] for k in ('TrainingJobName', 'TrainingJobStatus',\n            'TrainingTimeInSeconds', 'BillableTimeInSeconds') if k in job}\n    with (output / 'job-description.json').open('x') as stream:\n        json.dump(safe, stream, indent=2)\n    (output / 'job-description.json').chmod(0o644)\n\n\nif __name__ == '__main__':\n    p = argparse.ArgumentParser(description=__doc__)\n    p.add_argument('--archive', required=True)\n    p.add_argument('--description', required=True)\n    p.add_argument('--output', required=True)\n    args = p.parse_args()\n    extract(args.archive, args.description, args.output)\n\nPYEXTRACT\npython3 /opt/deepcase/extract_review.py --archive /opt/deepcase/model.tar.gz \\\n  --description /opt/deepcase/job.json --output /opt/deepcase/training\nrm /opt/deepcase/model.tar.gz /opt/deepcase/job.json\naws ecr get-login-password | docker login --username AWS --password-stdin '${AWS::AccountId}.dkr.ecr.${AWS::Region}.amazonaws.com'\ndocker pull '${AWS::AccountId}.dkr.ecr.${AWS::Region}.amazonaws.com/${RepositoryName}@${ImageDigest}'\ndocker logout '${AWS::AccountId}.dkr.ecr.${AWS::Region}.amazonaws.com'\ndocker run -d --name deepcase-review --restart unless-stopped \\\n  --read-only --tmpfs /tmp --cap-drop ALL --security-opt no-new-privileges \\\n  --log-opt max-size=10m --log-opt max-file=3 \\\n  -p 127.0.0.1:8000:8000 \\\n  -v /opt/deepcase/training:/artifacts/training:ro,Z \\\n  '${AWS::AccountId}.dkr.ecr.${AWS::Region}.amazonaws.com/${RepositoryName}@${ImageDigest}'\nfor attempt in $(seq 1 30); do\n    if curl --fail --silent http://127.0.0.1:8000/api/ready; then\n        exit 0\n    fi\n    sleep 2\ndone\nexit 1\n"
+          }
+        }
+      }
+    }
+  },
+  "Outputs": {
+    "InstanceId": {
+      "Description": "Target for the Session Manager tunnel",
+      "Value": {
+        "Ref": "Server"
+      }
+    }
+  }
+}

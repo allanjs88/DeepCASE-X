@@ -1,6 +1,6 @@
 # DeepCASE-X: SageMaker AI setup walkthrough
 
-Last updated: 2026-12-05. This records the work completed together and the next
+Last updated: 2026-12-09. This records the work completed together and the next
 steps. Account-specific values live in the local, Git-ignored `.env` file. This
 document contains no AWS credentials or account-specific resource identifiers.
 
@@ -28,10 +28,10 @@ baseline's detection metrics must remain separate.
 | Experiment 1 container adapter | Implemented; six adapter tests passed locally |
 | Image build and runtime verification | User confirmed CLI help, PyTorch 2.15.0+cu132, and CUDA runtime 13.2 |
 | ECR image push | User confirmed image digest and compressed size 3354549706 bytes; digest stored in `.env` |
-| SageMaker GPU smoke job | Pending |
-| Full SageMaker experiment | Pending |
+| SageMaker GPU smoke job | Completed; NVIDIA A10G CUDA execution confirmed; artifacts downloaded |
+| Full SageMaker experiment | Completed; downloaded artifacts and logs reviewed; CUDA on NVIDIA A10G |
 
-The image is uploaded; no SageMaker training job has been submitted yet.
+The smoke job completed successfully. The full experiment also completed; API/web deployment is next.
 
 ## 2. What each AWS service does
 
@@ -404,11 +404,11 @@ training milestone. API/UI hosting is a later task.
 - [PyTorch wheel index](https://download.pytorch.org/whl/torch/)
 - [SageMaker pricing](https://aws.amazon.com/sagemaker/ai/pricing/)
 
-## 13. Current step: review the prepared smoke request
+## 13. Prepared smoke request
 
 The user confirmed an ECR image of 3354549706 bytes. Its exact digest was saved to
 `DEEPCASE_IMAGE_DIGEST` in `.env`. A digest-pinned request was prepared at the
-Git-ignored `experiments/runs/aws-smoke/request.json`. No AWS job was launched.
+Git-ignored `experiments/runs/aws-smoke/request.json`. Preparation itself did not launch a job; the approved run subsequently completed.
 
 | Setting | Proposed smoke value |
 | --- | --- |
@@ -427,9 +427,8 @@ training phase. The runtime limit is not a promise of a ten-minute total wall
 clock duration or a fixed charge: provisioning, transfer, and artifact upload are
 separate phases. See the AWS pricing link above.
 
-The image imports successfully locally, but the managed training host's driver
-compatibility with CUDA 13.2 remains unverified. GPU execution is a smoke-test
-acceptance condition; inspect failures rather than silently switching to CPU.
+The completed smoke logs confirm GPU execution on an NVIDIA A10G with the
+selected image. This validates the CUDA environment for this run.
 
 Before submission, verify role trust, its dataset policy, and graph encryption.
 After those checks, review and explicitly approve the billable smoke job. The
@@ -453,17 +452,318 @@ The user supplied CLI outputs confirming:
 
 These checks do not constitute a full audit of organization policies, bucket
 policies, caller PassRole permission, or ECR/CloudWatch permissions. No such denial
-has been observed. The prepared job remains unsubmitted, awaiting approval for
-one billable On-Demand smoke job with a 600-second training runtime limit.
+has been observed. The approved smoke job subsequently completed.
 
-## 15. Smoke job approved — submission pending
+## 15. Smoke job approved and completed
 
 On 2026-12-05 the user explicitly approved the prepared single-instance smoke job.
 The request was checked against the approved configuration: one ml.g5.xlarge,
 30 GiB volume, one epoch, fit/calibration limit 128, batch size 128, CUDA required,
 600-second runtime limit, and the confirmed immutable image digest.
 
-The user will submit the existing request once from their terminal. Approval is
-recorded; it is not evidence of submission or job completion. Reuse the recorded
-job name when monitoring rather than creating another job after an uncertain
-submission response.
+The user submitted the request and reported Completed. The downloaded job
+description also confirms completion. Reuse the recorded job name when monitoring
+rather than creating another job after an uncertain submission response.
+
+
+## 16. Download and inspect completed results
+
+From the DeepCASE-X root, load local configuration and download the job referenced
+by the saved request:
+
+```bash
+set -a
+source .env
+set +a
+export AWS_SDK_UA_APP_ID=AWSSkill-SageMaker
+.venv/bin/python deployment/sagemaker/download_exp1_results.py \
+  --request experiments/runs/aws-smoke/request.json
+```
+
+This describes the existing job, requires Completed, downloads its model archive,
+extracts the expected artifacts, and retrieves its CloudWatch logs. It never starts
+training. Results go to `experiments/runs/aws-results/<job-name>/`; the downloader
+refuses to overwrite an existing destination. If already downloaded, inspect that
+folder directly.
+
+Keep `model.tar.gz`, `job-description.json`, and `training.log` as run evidence.
+Use `metrics.json`, `results.md`, and the PNG/SVG plots for review.
+
+Observed smoke results:
+
+| Measurement | Value |
+| --- | --- |
+| Status | Completed |
+| GPU | NVIDIA A10G; device cuda |
+| Training and billable time reported by SageMaker | 119 seconds each |
+| Fit / calibration graphs | 128 / 128 |
+| Development examples | 2163 |
+| Epochs | 1 |
+| Precision / recall / F1 | 25.00% / 8.52% / 12.71% |
+
+This is a pipeline smoke test, not a fully trained model. Do not compare its F1
+to the local full experiment as a model-quality comparison. The development
+labels are used for threshold selection; these are not independent test metrics.
+
+The original smoke plot clipped its best-epoch annotation. The local plotting
+code now positions that annotation relative to the axes and labels smoke plots.
+Original downloaded artifacts are preserved. Corrected plots were generated in
+`experiments/runs/aws-results/<job-name>/review/`. To regenerate a local review:
+
+```bash
+RUN_DIR="experiments/runs/aws-results/$(python -c 'import json; print(json.load(open("experiments/runs/aws-smoke/request.json"))["TrainingJobName"])')"
+mkdir -p "$RUN_DIR/review"
+cp "$RUN_DIR/metrics.json" "$RUN_DIR/review/metrics.json"
+MPLCONFIGDIR=/tmp/deepcase-matplotlib .venv/bin/python \
+  -m deepcase_x.baselines.gnn_exp1.plot_results --run "$RUN_DIR/review"
+```
+
+The plot fix is local; the existing ECR image retains its original plotting code.
+It does not change training or numerical metrics.
+
+## 17. Full Experiment 1 — approved configuration
+
+Proposed configuration: reuse the verified digest-pinned image and graph input,
+one On-Demand ml.g5.xlarge, 30 GiB volume, CUDA, batch size 128, up to 30 epochs
+with existing early stopping, and no smoke sample limit. Set the training runtime
+limit to 1800 seconds and use the configured output prefix plus `exp1-full`.
+The runtime limit is not a fixed total wall-clock duration or dollar cap.
+
+Prepare the offline request after loading `.env`:
+
+```bash
+.venv/bin/python deployment/sagemaker/prepare_exp1_full.py
+```
+
+This writes `experiments/runs/aws-full/request.json` without calling AWS. The user confirmed continuing with full cloud training after reviewing the
+local/AWS workflow. The prepared configuration was checked against the successful
+smoke request: image, role, and input match. The downloaded job description now confirms successful completion (section 19).
+
+
+## 18. Submit and monitor the full run
+
+The request already exists; do not regenerate it for this submission. From the
+repository root, load configuration and submit once:
+
+```bash
+set -a
+source .env
+set +a
+export AWS_SDK_UA_APP_ID=AWSSkill-SageMaker
+JOB_NAME=$(python -c 'import json; print(json.load(open("experiments/runs/aws-full/request.json"))["TrainingJobName"])')
+aws sagemaker create-training-job \
+  --cli-input-json file://experiments/runs/aws-full/request.json \
+  --region "$DEEPCASE_AWS_REGION" \
+  --no-cli-pager
+```
+
+This starts billable training. If submission times out or reports that the name
+already exists, check this same job before attempting any new submission:
+
+```bash
+aws sagemaker describe-training-job \
+  --training-job-name "$JOB_NAME" \
+  --region "$DEEPCASE_AWS_REGION" \
+  --query '{Status:TrainingJobStatus,Stage:SecondaryStatus,Failure:FailureReason}' \
+  --output json --no-cli-pager
+```
+
+Follow its logs (Ctrl+C stops following logs, not training):
+
+```bash
+aws logs tail /aws/sagemaker/TrainingJobs \
+  --log-stream-name-prefix "$JOB_NAME/" \
+  --since 30m --follow --region "$DEEPCASE_AWS_REGION"
+```
+
+Logs may not appear until the training container starts. When status is Completed:
+
+```bash
+.venv/bin/python deployment/sagemaker/download_exp1_results.py \
+  --request experiments/runs/aws-full/request.json
+```
+
+Review metrics before selecting this model for the deployed API. API and web
+hosting are subsequent steps; the training job itself does not deploy either.
+
+
+## 19. Full training results and application handoff
+
+The downloaded full job description reports Completed, with 193 training seconds
+and 193 billable seconds. Logs confirm NVIDIA A10G CUDA execution and 45,000 fit,
+5,000 calibration, and 2,163 development samples. Metrics record nine epochs run
+and the selected checkpoint at epoch six.
+
+| Development metric | Value |
+| --- | --- |
+| Precision | 88.10% |
+| Recall | 94.60% |
+| F1 | 91.23% |
+| True positives / false positives | 333 / 45 |
+| False negatives / true negatives | 19 / 1766 |
+
+These development scores use a threshold selected on development labels; they
+are not independent held-out test results. The full archive and seven expected
+artifacts are present under `experiments/runs/aws-results/<full-job-name>/`.
+
+Before deploying the existing application, account for its actual contract:
+
+- The current API reads saved CSV/JSON outputs. It does not load model weights
+  or predict on incoming requests.
+- Baseline routes require `predictions.csv`, produced by the frozen-model
+  evaluation workflow. This CSV is not among the seven training artifacts.
+- The UI initially opens hybrid interpreter clusters. Those require a separate
+  hybrid model and review stage; the Experiment 1 baseline does not produce them.
+- `/api/ready` currently checks hybrid artifacts. A baseline-only deployment
+  would need readiness and UI configuration changes.
+
+The user selected Experiment 1 training results for the first deployment. The
+separate future prediction and SOC tagging section is documented in
+[application workflow](application-workflow.md). No API/web infrastructure has
+been provisioned in this step.
+
+
+## 20. Experiment 1 training results API and web view
+
+The results view now reads the downloaded training artifacts directly. It does
+not require later-event `predictions.csv` or hybrid clusters. Configure
+`DEEPCASE_REVIEW_MODE=exp1` and `DEEPCASE_TRAINING_DIR` to the downloaded full run.
+See [local launch commands](application-workflow.md#run-locally-with-the-downloaded-aws-results).
+
+The screen shows run provenance, precision/recall/F1, the development confusion
+matrix, threshold, loss history, saved plot, and selected checkpoint. It explicitly
+identifies development threshold tuning and smoke runs. AWS job descriptions
+are reduced to selected status/timing fields before API responses.
+
+Validation: seven API tests passed, production TypeScript/Vite build passed,
+and the actual downloaded full run was loaded successfully by the API reader.
+Browser interaction has not yet been manually verified. API/web cloud hosting
+remains the next deployment step.
+
+
+## 21. Single EC2 test server selected
+
+The user selected one EC2 server for the results API and web UI. A combined
+CPU-only review image was built and tested against the full SageMaker artifacts.
+It serves HTML, readiness, metrics, and PNG from the same container.
+
+The EC2 CloudFormation template passed AWS ValidateTemplate. The default VPC,
+subnet, and internet-gateway route were inspected in the configured region.
+The proposal is one t3.small, 20 GiB encrypted gp3, no inbound ports, and browser
+access through a Session Manager tunnel. A public IPv4 provides outbound access;
+this is not a publicly accessible application. Unlike training, EC2 must be
+stopped after testing to stop compute billing.
+
+See [EC2 deployment steps](../deployment/ec2/README.md) for image/artifact upload,
+launch review, connection, and stop/resume commands. The Session Manager plugin
+is not installed locally yet. No EC2 server has been created; the next user
+step is publishing the prepared image and display files.
+
+
+## 22. Reuse the original SageMaker output
+
+The user confirmed the review image digest; it was saved separately in `.env`.
+The duplicate display-file upload step is superseded: EC2 will download the
+existing completed training archive from S3. Bootstrap checks the job status and
+archive URI, extracts only metrics/PNG, and writes sanitized job metadata locally.
+The role is scoped to that archive and training job.
+
+The updated request is `experiments/runs/ec2-review/parameters-existing-run.json`.
+See the [EC2 guide](../deployment/ec2/README.md) for launch and connection steps.
+No container rebuild is required: only the host bootstrap and infrastructure
+configuration changed. The instance is not yet launched.
+
+
+## 23. EC2 stack completed — connect the browser
+
+The user supplied CloudFormation CREATE_COMPLETE and its InstanceId output.
+This stack requires a bootstrap readiness signal, so successful creation also
+confirms the application passed its startup readiness check. Browser access has
+not yet been verified. Retrieve the instance ID from stack outputs; do not commit
+account-specific instance identifiers into shared documentation.
+
+The local Session Manager plugin was still absent when checked. On this x86_64
+Fedora workstation, use the AWS RPM via dnf:
+
+```bash
+sudo dnf install -y https://s3.amazonaws.com/session-manager-downloads/plugin/latest/linux_64bit/session-manager-plugin.rpm
+session-manager-plugin --version
+```
+
+Then use the [EC2 guide's connection commands](../deployment/ec2/README.md#4-open-the-application)
+and open http://localhost:8080 while the tunnel remains running. Closing the
+tunnel does not stop EC2; stop the test instance separately when finished.
+
+## 24. Event connections prepared locally
+
+The Experiment 1 events/graphs tab now reads a derived export of all 2,163
+saved development decisions and their cached causal graphs. Counts match the
+full SageMaker report, including 333 true positives. No training was rerun.
+Eight API tests, the web production build, and real-artifact endpoint checks
+passed. See [event explorer details](application-workflow.md#experiment-1-event-and-graph-explorer-2026-12-10).
+
+The deployed EC2 application is unchanged. Cluster-method selection is pending
+before preparing a combined cloud rollout; the original training archive lacks
+the newly generated event-review.json artifact.
+
+## 25. Exploratory embedding clusters prepared
+
+The user chose grouping the existing baseline embeddings. No training was rerun.
+The derived analysis found 10 clusters with 157 unclustered events from the 2,163
+development examples. Alert decisions remain unchanged. The UI and API expose
+cluster members and linked causal event graphs, with provenance validation.
+
+The v2 review container was built and checked using the real exported data.
+See [cluster rollout steps](../deployment/ec2/cluster-rollout.md). AWS credentials
+expired during read-only deployment checks, so no image upload, stack update,
+or server rollout was performed in this step.
+
+
+## 26. Cluster explorer deployed and verified (2026-12-10)
+
+After AWS sign-in was refreshed, the v2 review image and two analysis files were
+published. A CloudFormation change set confirmed only one IAM policy addition;
+EC2 was not replaced or reconfigured. The stack update and SSM container rollout
+completed successfully. A stopped previous container is retained for rollback.
+
+Live API checks confirmed 2,163 events, ten clusters, 157 unclustered events,
+unchanged training F1, and a sample causal graph with 12 nodes and 29 historical
+edges. Refresh the existing browser tunnel and select Exploratory clusters.
+See the [rollout record](../deployment/ec2/cluster-rollout.md).
+
+
+## 27. Budget controls and compute shutdown (2026-12-10)
+
+The user has a $116 six-month testing budget and asked to preserve S3. Inventory
+found the review EC2 server running and a separate data-analysis notebook in
+service. The user confirmed leaving the notebook stopped until needed. Both
+resources are now verified stopped; saved disks and S3 were retained. No active
+DeepCASE-named training/processing jobs or endpoints were found in this region.
+
+The [start/stop and budget guide](aws-start-stop-and-budget.md) contains separate
+commands for the server, private browser tunnel, notebook, and optional active-job
+cancellations. It explains residual EBS, notebook disk, ECR, S3, and log costs.
+The lifecycle helper passed four safety tests.
+
+A password-protected temporary Cloudflare link was prepared locally but automatic
+approval review blocked its execution pending explicit authorization to relay
+private event/training data through Cloudflare. No public link or scheduled
+auto-stop was created. The EC2 server was stopped normally instead.
+
+
+## 28. Authorized temporary presentation link (2026-12-10)
+
+The user explicitly authorized relaying DeepCASE event/training data through
+Cloudflare. EC2 was restarted; the analysis notebook remains stopped. The host
+now runs a loopback-only Nginx authentication proxy and a transient Quick Tunnel.
+The password stays in the local ignored `.env`; only its hash was sent to EC2.
+No inbound security-group ports were added and S3 was not modified.
+
+Verification through the public HTTPS URL rejected anonymous UI/API access and
+wrong credentials with 401. Correct credentials loaded HTML, JavaScript, and
+2,163 events / ten clusters. EC2 shutdown is scheduled for 10:16 a.m. Costa Rica
+time on 2026-12-10. The transient proxy/tunnel also have runtime limits.
+
+The [start/stop and budget guide](aws-start-stop-and-budget.md) documents bounded
+demo sessions, early shutdown, and independent notebook control. The expiring
+URL and verification evidence are under the ignored experiments/runs directory.

@@ -8,6 +8,9 @@ from pathlib import Path
 from typing import Literal
 
 from fastapi import FastAPI, HTTPException, Query
+from fastapi.responses import FileResponse
+from api.training_results import read_training_results
+from api.event_review import router as event_review_router
 
 app = FastAPI(title="DeepCASE results", version="1.0.0")
 ROOT = Path(__file__).resolve().parents[1]
@@ -16,6 +19,32 @@ RESULTS = Path(
         "DEEPCASE_RESULTS_DIR", ROOT / "experiments/runs/baseline-gnn-exp1/evaluation"
     )
 )
+TRAINING = Path(os.environ.get("DEEPCASE_TRAINING_DIR", ROOT / "experiments/runs/baseline-gnn-exp1"))
+app.include_router(event_review_router(lambda: TRAINING))
+REVIEW_MODE = os.environ.get("DEEPCASE_REVIEW_MODE", "hybrid")
+if REVIEW_MODE not in {"hybrid", "exp1"}:
+    raise ValueError("DEEPCASE_REVIEW_MODE must be hybrid or exp1")
+
+
+@app.get("/api/config")
+def configuration():
+    return {"review_mode": REVIEW_MODE}
+
+
+@app.get("/api/training")
+def training_results():
+    return read_training_results(TRAINING)
+
+
+@app.get("/api/training/plot")
+def training_plot():
+    read_training_results(TRAINING)
+    path = TRAINING / "results.png"
+    if not path.is_file():
+        raise HTTPException(404, "Training plot is unavailable")
+    return FileResponse(path, media_type="image/png")
+
+
 LABELS = {
     "TP": "Detected attacks",
     "FN": "Missed attacks",
@@ -297,6 +326,18 @@ def event_graph(input_line: int):
 
 @app.get("/api/ready")
 def ready():
-    # Readiness is about the primary hybrid review product, not the optional baseline.
+    if REVIEW_MODE == "exp1":
+        result = read_training_results(TRAINING)
+        return {"status": "ready", "experiment": result["experiment"], "run": result["run"]}
+    # Hybrid readiness remains independent of optional baseline artifacts.
     summary = cluster_summary()
     return {"status": "ready", "events": summary["events"]}
+
+
+# Optional same-origin web hosting for the single-server deployment.
+# Register this last so explicit API routes take precedence.
+WEB_DIR = os.environ.get("DEEPCASE_WEB_DIR")
+if WEB_DIR:
+    from fastapi.staticfiles import StaticFiles
+
+    app.mount("/", StaticFiles(directory=WEB_DIR, html=True), name="web")
