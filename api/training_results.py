@@ -46,7 +46,7 @@ def read_training_results(directory: Path):
     return {
         'experiment': 'gnn-exp1',
         'run': job.get('TrainingJobName', directory.name),
-        'source': 'SageMaker' if job else 'Local',
+        'source': 'EC2' if job.get('Source') == 'EC2' else ('SageMaker' if job else 'Local'),
         'status': job.get('TrainingJobStatus', 'Saved results'),
         'training_seconds': job.get('TrainingTimeInSeconds'),
         'billable_seconds': job.get('BillableTimeInSeconds'),

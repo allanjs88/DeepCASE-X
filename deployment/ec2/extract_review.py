@@ -30,7 +30,7 @@ def extract(archive, description, output):
             with bundle.extractfile(member) as src, (output / name).open('xb') as dst:
                 shutil.copyfileobj(src, dst)
             (output / name).chmod(0o644)
-    safe = {k: job[k] for k in ('TrainingJobName', 'TrainingJobStatus',
+    safe = {k: job[k] for k in ('Source', 'TrainingJobName', 'TrainingJobStatus',
             'TrainingTimeInSeconds', 'BillableTimeInSeconds') if k in job}
     with (output / 'job-description.json').open('x') as stream:
         json.dump(safe, stream, indent=2)

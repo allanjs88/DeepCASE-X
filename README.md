@@ -1,5 +1,9 @@
 # DeepCASE-X
 
+[EC2 GPU proposal and presentation runbook](deployment/ec2/gpu-proposal.md)
+
+[EC2 CPU proposal and Free plan rehearsal](deployment/ec2/cpu-proposal.md)
+
 Graph-aware DeepCASE for batch experiments and analyst review: causal graph
 preprocessing → GRU/GraphSAGE/attention training → frozen-weight attention
 optimization and DBSCAN clustering → FastAPI and React review UI.
