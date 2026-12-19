@@ -1,0 +1,207 @@
+% Compile twice with pdflatex. To print speaker notes, replace hide notes with show notes.
+\documentclass[aspectratio=169,11pt]{beamer}
+\usepackage{tikz,booktabs,helvet}
+\usetikzlibrary{arrows.meta}
+\setbeameroption{hide notes}
+\definecolor{ink}{HTML}{112E45}
+\definecolor{sea}{HTML}{007569}
+\definecolor{mint}{HTML}{6FE3CB}
+\definecolor{rust}{HTML}{AC4526}
+\definecolor{grayblue}{HTML}{466276}
+\setbeamertemplate{navigation symbols}{}
+\setbeamersize{text margin left=10mm,text margin right=10mm}
+\setbeamercolor{normal text}{fg=ink,bg=white}
+\setbeamercolor{frametitle}{fg=ink}
+\setbeamerfont{frametitle}{size=\LARGE,series=\bfseries}
+\setbeamertemplate{frametitle}{\vspace{5mm}\insertframetitle\par}
+\setbeamertemplate{footline}{\hspace{10mm}\color{grayblue}\small DeepCASE-X\hfill\insertframenumber\hspace{10mm}\vspace{4mm}}
+\newcommand{\key}[1]{\textcolor{sea}{\textbf{#1}}}
+\newcommand{\fail}{\textcolor{rust}{Fail}}
+\newcommand{\seq}{\fail{} $\to$ \fail{} $\to$ \key{Success}}
+\tikzset{flow/.style={-{Stealth[length=3mm]},line width=1.2pt,sea},
+host/.style={circle,draw=sea,line width=1.2pt,minimum size=10mm,font=\bfseries},
+stage/.style={align=center,font=\large\bfseries,inner sep=2pt}}
+\title{DeepCASE-X}
+\subtitle{How network connections add context to authentication events}
+\begin{document}
+{
+\setbeamercolor{background canvas}{bg=ink}
+\begin{frame}[plain]
+\color{white}
+{\fontsize{35}{40}\selectfont\bfseries DeepCASE\textcolor{mint}{-X}\par}
+\vspace{4mm}
+{\Large How network connections add context\\[2pt]to authentication events\par}
+\vspace{13mm}
+\begin{tikzpicture}[text=white]
+\node[stage] (a) at (0,0) {Preprocessing};
+\node[stage] (b) at (5,0) {Context Builder};
+\node[stage] (c) at (10,0) {Interpreter};
+\draw[flow,mint] (a)--(b);
+\draw[flow,mint] (b)--(c);
+\end{tikzpicture}
+\note{Ask whether two failed logons followed by a success always mean the same thing. Return to that question on the final slide.}
+\end{frame}
+}
+\begin{frame}{How DeepCASE-X processes a logon}
+\centering
+\begin{tikzpicture}[
+  phasebox/.style={align=center,minimum width=3.6cm,minimum height=.86cm,fill=ink!6,font=\normalsize},
+  arrow/.style={flow,line width=1pt}]
+\foreach \x/\name in {0/Preprocessing,4.7/Context Builder,9.4/Interpreter}
+  \node[font=\large\bfseries] at (\x,.24) {\name};
+\node[phasebox] (logs) at (0,-1) {Authentication logs};
+\node[phasebox] (seq) at (0,-2.65) {Event sequences};
+\node[phasebox] (graph) at (0,-4.3) {Host connections};
+\node[phasebox,fill=blue!8] (gru) at (4.7,-2.65) {GRU encoder};
+\node[phasebox,fill=sea!15] (sage) at (4.7,-4.3) {GraphSAGE};
+\node[phasebox,fill=blue!8] (decoder) at (4.7,-1) {Attention and\\event decoder};
+\node[phasebox] (query) at (9.4,-1) {Optimized\\attention query};
+\node[phasebox,fill=sea!12] (check) at (9.4,-2.65) {Enough confidence?};
+\node[align=center] (yes) at (8.32,-4.45) {\key{Yes}\\Group\\events};
+\node[align=center] (no) at (10.48,-4.45) {\textcolor{rust}{\textbf{No}}\\Individual\\review};
+\draw[arrow] (logs)--(seq);
+\draw[arrow] (logs.west)--++(-.32,0)|-(graph.west);
+\draw[arrow] (seq)--(gru);
+\draw[arrow] (graph)--(sage);
+\draw[arrow] (gru)--(sage);
+\draw[arrow] (sage.east)--++(.47,0)|-(decoder.east);
+\draw[arrow] (decoder.north)--++(0,.24)-| (query.north);
+\draw[arrow] (query)--(check);
+\draw[arrow] (check.south)--++(0,-.25)-|(yes.north);
+\draw[arrow] (check.south)--++(0,-.25)-|(no.north);
+\end{tikzpicture}
+\note{Follow the two inputs into GraphSAGE. It uses the GRU encoding of each host and the connections between hosts. Analysts review clusters as well as individual exceptions.}
+\end{frame}
+
+\begin{frame}{Preprocessing builds a history for each logon}
+The model looks back five minutes. Here are C1's last three logons before E7.
+\vspace{7mm}
+
+\centering
+\begin{tikzpicture}
+\draw[flow,grayblue] (0,0)--(13,0);
+\foreach \x/\timeval/\result/\shade in {1/10:01:00/Fail/rust,4.5/10:01:10/Fail/rust,8/10:01:20/Fail/rust,11.5/10:01:30/E7 target/ink}{
+\fill[\shade] (\x,0) circle (3pt);
+\node[above=4mm,text=\shade,font=\large\bfseries] at (\x,0) {\result};
+\node[below=3mm,text=grayblue] at (\x,0) {\timeval};}
+\draw[ink,dashed] (9.7,-.85)--(9.7,1.1);
+\end{tikzpicture}
+\vspace{6mm}
+
+\raggedright
+\key{Sequence}\quad Keep up to ten earlier events per source computer.\par\medskip
+\key{Graph}\qquad Connect computers that exchanged logon attempts.
+\note{These times illustrate the last 30 seconds of a five-minute window. Each arrow in the host graph goes from the source to the destination. The target and all events at its timestamp stay out of the history. See preprocessing/graph_builder.py and auth_only.py.}
+\end{frame}
+
+\begin{frame}{Which computers contacted C3 before E7?}
+\begin{columns}[onlytextwidth,c]
+\column{.57\textwidth}
+\centering
+\begin{tikzpicture}[
+  link/.style={flow,grayblue},
+  tag/.style={fill=white,inner sep=2pt,font=\small}]
+\node[host,fill=blue!8,draw=blue!55!ink] (a) at (0,3.15) {C1};
+\node[host] (b) at (6.2,5.1) {C2};
+\node[host] (d) at (6.2,3.55) {C4};
+\node[host,fill=orange!15,draw=rust] (c) at (6.2,1.15) {C3};
+\node[host] (e) at (0,0) {C5};
+\draw[link] (a)--node[tag,pos=.58]{1 success}(b);
+\draw[link] (a)--node[tag,pos=.59]{1 success}(d);
+\draw[flow,rust,line width=1.65pt] (a) to[bend left=9] node[tag,pos=.60,text=rust]{3 failures} (c);
+\draw[flow,orange!85!black,dashed] (a) to[bend right=19] node[tag,pos=.53,text=ink]{E7 target} (c);
+\draw[link] (e)--node[tag,pos=.46]{1 success}(c);
+\end{tikzpicture}
+\column{.40\textwidth}
+\key{C1 tried three times.}\par
+All three attempts to log on to C3 failed.
+\par\vspace{4mm}
+\key{C5 logged on to C3.}\par
+That success appears in the graph even though it falls outside C1's sequence.
+\par\vspace{4mm}
+\textbf{The dashed arrow marks E7.} The model excludes it from the history.
+\end{columns}
+\note{C1 also reached C2 and C4. The six prior events form four directed connections. The model predicts the category of the seventh event, a successful logon from C1 to C3.}
+\end{frame}
+
+\begin{frame}{The Context Builder predicts the event category}
+\begin{center}
+\begin{tikzpicture}
+\node[stage] (a) at (0,0){GRU};
+\node[stage,text=sea] (b) at (4.6,0){GraphSAGE};
+\node[stage] (c) at (9.7,0){Attention decoder};
+\draw[flow] (a)--(b);
+\draw[flow] (b)--(c);
+\node[align=center,below=3mm] at (a.south){Reads events\\in time order};
+\node[align=center,below=3mm] at (b.south){Combines information\\from nearby hosts};
+\node[align=center,below=3mm] at (c.south){Weights earlier\\events};
+\end{tikzpicture}
+\end{center}
+\vspace{6mm}
+\key{What might happen next?}\par\smallskip
+The event decoder assigns a probability to each logon category. The model learns from the actual logon, without attack labels.
+\note{GRU means gated recurrent unit. Each host has its own sequence. Two GraphSAGE layers aggregate incoming neighbor information. The model combines the source, destination and pair history to initialize attention. See context_builder/model.py and graph_encoder.py.}
+\end{frame}
+
+\begin{frame}{What does the attention query change?}
+E7 was a successful logon. The query adjusts the weights on earlier events while keeping the trained model fixed.
+\vspace{6mm}
+
+\begin{center}
+\begin{tikzpicture}
+\node[anchor=east] at (0,1){Initial prediction};
+\node[anchor=east] at (0,0){After the query};
+\fill[grayblue] (.2,.76) rectangle (2,1.24);
+\fill[sea] (.2,-.24) rectangle (6.2,.24);
+\node[right,font=\bfseries] at (2.1,1){15\%};
+\node[right,font=\bfseries,text=sea] at (6.3,0){50\%};
+\end{tikzpicture}
+
+\small\color{grayblue}Illustrative probability of the observed logon category
+\end{center}
+\medskip
+\key{Confidence measures predictability.} An analyst assesses risk.
+\note{Suppose the target was another successful logon. The initial prediction used only the historical context. The query now knows the observed category. It keeps the revised attention only if the probability improves. These percentages are illustrative, not experimental results.}
+\end{frame}
+
+\begin{frame}{The Interpreter groups events for analyst review}
+\begin{center}
+\begin{tikzpicture}
+\node[stage] (a) at (0,0){Attention\\query};
+\node[stage] (b) at (5,0){DBSCAN\\clustering};
+\node[stage,text=sea] (c) at (10,0){Analyst\\review};
+\draw[flow] (a)--node[above,font=\small,text=ink]{Confident} (b);
+\draw[flow] (b)--node[above,font=\small,text=ink]{Clusters} (c);
+\draw[flow,grayblue] (a.south) -- (0,-1.65) -- node[below,font=\small,text=grayblue]{Low confidence or no cluster} (10,-1.65) -- (c.south);
+\draw[grayblue,line width=1.2pt] (b.south)--(5,-1.65);
+\end{tikzpicture}
+\end{center}
+\vspace{3mm}
+DBSCAN groups events of the same category with similar histories.\par\medskip
+\key{Analysts assign risk scores.} Later events can inherit a score when they clearly match a reviewed cluster.
+\note{The query must reach the confidence threshold for clustering. Analysts inspect individual exceptions and can defer mixed groups. The original workflow is described in van Ede et al., DeepCASE, Section III. See interpreter/graph.py, exp3.py and api/exp3.py for the local implementation.}
+\end{frame}
+
+\begin{frame}{Same logon sequence, different networks}
+\small Two computers end with the same three logons. The counts cover the full five minutes.
+\medskip
+\begin{center}
+\renewcommand{\arraystretch}{1.35}
+\begin{tabular*}{\linewidth}{@{\extracolsep{\fill}}lcc@{}}
+\toprule
+\textbf{Characteristic}&\textbf{Computer A}&\textbf{Computer B}\\
+\midrule
+Recent sequence&\seq&\seq\\
+Unique destinations&\key{1}&\key{25}\\
+Incoming relationships&\key{2}&\key{40}\\
+Temporal behavior&Similar&Similar\\
+Network structure&\textbf{Different}&\textbf{Different}\\
+\bottomrule
+\end{tabular*}
+\end{center}
+\medskip
+\normalsize
+\textbf{DeepCASE} sees the same recent sequence. \key{DeepCASE-X} adds connection counts and \key{two GraphSAGE layers} to learn from nearby hosts.
+\note{The numbers are illustrative. Incoming relationships count distinct source computers. The full host counts can exceed the number of neighbors in the sampled graph. The first layer aggregates direct neighbors and the second can include information from two hops away. The difference alone does not establish malicious activity.}
+\end{frame}
+\end{document}

@@ -8,6 +8,28 @@ python -m pip install -e ./api
 python -m uvicorn api.main:app --host 127.0.0.1 --port 8000
 ```
 
+
+
+```bash
+cd /home/allanmurillo/Documents/src/deepcase/DeepCASE-GNN/DeepCASE-X
+
+source .venv/bin/activate
+
+export DEEPCASE_REVIEW_MODE=auth-only
+
+export DEEPCASE_TRAINING_DIR="$PWD/data/processed/auth-gpu-20261216-203013"
+
+export DEEPCASE_WEB_DIR="$PWD/web/dist"
+
+npm --prefix web run build
+
+python -m uvicorn api.main:app \
+  --host 127.0.0.1 \
+  --port 8000
+
+```
+
+
 Configuration is read at startup:
 
 | Variable | Default relative to repository root |
@@ -39,3 +61,33 @@ metrics and does not require hybrid clusters or `predictions.csv`.
 The default `hybrid` mode retains the existing readiness behavior.
 See [application workflow](../docs/application-workflow.md) for local commands
 and the planned separate prediction/SOC tagging section.
+
+
+
+## Local Podman setup
+
+Run from DeepCASE-X/api with Podman and podman-compose installed. Build the
+web client first if ../web/dist is missing. Set AUTH_RUN_DIR to an absolute
+path to use a different completed auth-only run. Both mounts are read-only.
+
+```bash
+npm --prefix ../web run build
+read -rsp 'PostgreSQL password: ' POSTGRES_PASSWORD
+echo
+export POSTGRES_PASSWORD
+podman-compose -f podman-compose.yml up -d --build
+podman-compose -f podman-compose.yml ps
+curl -f http://127.0.0.1:8000/api/health
+```
+
+Open http://127.0.0.1:8000/ or /docs. Set API_PORT to change the host port.
+PostgreSQL is available inside the Compose network at db:5432 with user
+and database deepcase. The API still reads files independently. PostgreSQL
+initializes the password only when its volume is empty. Keep the password
+for subsequent sessions and export it before running Compose commands.
+
+```bash
+podman-compose -f podman-compose.yml exec db psql -U deepcase -d deepcase
+# After exiting psql, stop both services and retain the database volume.
+podman-compose -f podman-compose.yml down
+```

@@ -1,3 +1,5 @@
+import Exp3 from "./Exp3";
+import AuthResults from "./AuthResults";
 import React, { useEffect, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import './style.css';
@@ -69,6 +71,8 @@ function App(){
  useEffect(()=>{const c=new AbortController();get<{review_mode:string}>('/api/config',c.signal).then(data=>setMode(data.review_mode)).catch(e=>{if(e.name!=='AbortError')setError(e.message);});return()=>c.abort();},[]);
  if(error)return <p role="alert" className="error">{error}</p>;
  if(!mode)return <p role="status">Loading workspace…</p>;
- return <><nav className="view-switch" aria-label="Experiment results"><button className={view==='training'?'active':''} onClick={()=>setView('training')}>Experiment 1 training</button><button className={view==='events'?'active':''} onClick={()=>setView('events')}>Experiment 1 events &amp; connections</button><button className={view==='embeddings'?'active':''} onClick={()=>setView('embeddings')}>Exploratory clusters</button>{mode==='hybrid'&&<><button className={view==='clusters'?'active':''} onClick={()=>setView('clusters')}>Hybrid interpreter clusters</button><button className={view==='outcomes'?'active':''} onClick={()=>setView('outcomes')}>Later-event baseline evaluation</button></>}</nav>{view==='training'?<TrainingResults/>:view==='events'?<OutcomeExplorer key="development" development/>:view==='embeddings'?<EmbeddingClusters/>:view==='clusters'?<Clusters/>:<OutcomeExplorer key="later"/>}</>;
+ if(mode==="exp3"||mode==="exp4"||mode==="exp5")return <Exp3/>;
+ if(mode==="auth-only")return <AuthResults/>;
+ return <><nav className="view-switch" aria-label="Experiment results"><button className={view==='training'?'active':''} onClick={()=>setView('training')}>EXP-1-GNN-Baseline training</button><button className={view==='events'?'active':''} onClick={()=>setView('events')}>EXP-1-GNN-Baseline events &amp; connections</button><button className={view==='embeddings'?'active':''} onClick={()=>setView('embeddings')}>Exploratory clusters</button>{mode==='hybrid'&&<><button className={view==='clusters'?'active':''} onClick={()=>setView('clusters')}>Hybrid interpreter clusters</button><button className={view==='outcomes'?'active':''} onClick={()=>setView('outcomes')}>Later-event baseline evaluation</button></>}</nav>{view==='training'?<TrainingResults/>:view==='events'?<OutcomeExplorer key="development" development/>:view==='embeddings'?<EmbeddingClusters/>:view==='clusters'?<Clusters/>:<OutcomeExplorer key="later"/>}</>;
 }
 createRoot(document.getElementById('root')!).render(<App/>);

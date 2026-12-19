@@ -23,7 +23,7 @@ export default function TrainingResults() {
   }, [refresh]);
   const m = result?.metrics;
   return <div className="app"><aside><div className="brand"><span className="logo">D</span> DeepCASE</div><p className="eyebrow">EXPERIMENT 01</p><div className="nav-active">Training results</div><div className="sidebar-note">GRU + GraphSAGE<br/>Saved run review</div></aside><main>
-    <header><div><p className="eyebrow">EXPERIMENT RESULTS</p><h1>Experiment 1 training</h1><p className="subtitle">Review training history and development alert metrics.</p></div><button onClick={() => setRefresh(v => v + 1)}>Refresh results</button></header>
+    <header><div><p className="eyebrow">EXPERIMENT RESULTS</p><h1>EXP-1-GNN-Baseline training</h1><p className="subtitle">Review training history and development alert metrics.</p></div><button onClick={() => setRefresh(v => v + 1)}>Refresh results</button></header>
     {error && <p className="error" role="alert">{error}</p>}
     {!result && !error && <p role="status">Loading training results…</p>}
     {result && m && <>

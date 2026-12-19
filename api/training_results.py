@@ -45,6 +45,7 @@ def read_training_results(directory: Path):
     # Never expose the full AWS description: it contains account/resource identifiers.
     return {
         'experiment': 'gnn-exp1',
+        'experiment_name': 'EXP-1-GNN-Baseline',
         'run': job.get('TrainingJobName', directory.name),
         'source': 'EC2' if job.get('Source') == 'EC2' else ('SageMaker' if job else 'Local'),
         'status': job.get('TrainingJobStatus', 'Saved results'),

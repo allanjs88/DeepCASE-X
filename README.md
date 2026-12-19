@@ -1,5 +1,15 @@
 # DeepCASE-X
 
+**EXP-1-GNN-Baseline** uses labeled evaluation. [EXP-2-Auth-Only](docs/auth-only.md) uses unlabeled authentication events and DBSCAN.
+
+[EXP-3-Semi-Supervised-GNN](docs/experiments/exp-3.md) adds GraphSAGE to the original DeepCASE GRU encoder while preserving its clustering and analyst review workflow.
+
+[EXP-4-Auth-Only-Continuous](docs/experiments/exp-4.md) processes all eligible remote logons in consecutive review and evaluation windows.
+
+[EXP-5-Auth-Only-Full-Window](docs/experiments/exp-5.md) retains every eligible remote LogOn in all four periods of a selected interval.
+
+[EXP-6 full-coverage training](docs/experiments/exp-6.md) compares 41 hours, seven days and 30 days on a common validation interval.
+
 [EC2 GPU proposal and presentation runbook](deployment/ec2/gpu-proposal.md)
 
 [EC2 CPU proposal and Free plan rehearsal](deployment/ec2/cpu-proposal.md)

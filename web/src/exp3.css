@@ -1,0 +1,8 @@
+.exp3 {margin:auto}
+.exp3 .choices {display:flex;align-items:center;flex-wrap:wrap;gap:10px;margin:16px 0}
+.exp3 button[aria-pressed=true] {background:#12665e;color:white}
+.exp3 select {font:inherit;padding:9px;border-radius:8px;border:1px solid #cfdae6;background:white}
+.exp3 summary {cursor:pointer;color:#12665e;margin:6px 0}
+.exp3 td {white-space:normal;overflow-wrap:anywhere;min-width:100px}
+.exp3 td:nth-child(4) {min-width:230px}
+.exp3 input[type=checkbox] {width:18px;height:18px;vertical-align:middle}

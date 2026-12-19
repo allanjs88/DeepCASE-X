@@ -7,7 +7,7 @@ from functools import lru_cache
 from pathlib import Path
 from typing import Literal
 
-from fastapi import FastAPI, HTTPException, Query
+from fastapi import APIRouter, FastAPI, HTTPException, Query
 from fastapi.responses import FileResponse
 from api.training_results import read_training_results
 from api.event_review import router as event_review_router
@@ -20,10 +20,10 @@ RESULTS = Path(
     )
 )
 TRAINING = Path(os.environ.get("DEEPCASE_TRAINING_DIR", ROOT / "experiments/runs/baseline-gnn-exp1"))
-app.include_router(event_review_router(lambda: TRAINING))
+
 REVIEW_MODE = os.environ.get("DEEPCASE_REVIEW_MODE", "hybrid")
-if REVIEW_MODE not in {"hybrid", "exp1"}:
-    raise ValueError("DEEPCASE_REVIEW_MODE must be hybrid or exp1")
+if REVIEW_MODE not in {"hybrid", "exp1", "auth-only", "exp3", "exp4", "exp5"}:
+    raise ValueError("DEEPCASE_REVIEW_MODE must be hybrid, exp1, auth-only, exp3, exp4 or exp5")
 
 
 @app.get("/api/config")
@@ -31,12 +31,30 @@ def configuration():
     return {"review_mode": REVIEW_MODE}
 
 
-@app.get("/api/training")
+legacy = APIRouter()
+if REVIEW_MODE in {"exp3", "exp4", "exp5"}:
+    from api.exp3 import router as exp3_router
+
+    experiment = {
+        "exp3": "EXP-3-Semi-Supervised-GNN",
+        "exp4": "EXP-4-Auth-Only-Continuous",
+        "exp5": "EXP-5-Auth-Only-Full-Window",
+    }[REVIEW_MODE]
+    app.include_router(exp3_router(TRAINING, experiment))
+elif REVIEW_MODE == "auth-only":
+    from api.auth_review import router as auth_router
+
+    app.include_router(auth_router(TRAINING))
+else:
+    app.include_router(event_review_router(lambda: TRAINING))
+
+
+@legacy.get("/api/training")
 def training_results():
     return read_training_results(TRAINING)
 
 
-@app.get("/api/training/plot")
+@legacy.get("/api/training/plot")
 def training_plot():
     read_training_results(TRAINING)
     path = TRAINING / "results.png"
@@ -106,7 +124,7 @@ def health():
     return {"status": "ok"}
 
 
-@app.get("/api/summary")
+@legacy.get("/api/summary")
 def summary():
     data = rows()
     counts = Counter(r["outcome"] for r in data)
@@ -127,7 +145,7 @@ def summary():
     }
 
 
-@app.get("/api/events")
+@legacy.get("/api/events")
 def events(
     outcome: Literal["TP", "FN", "FP", "TN"] | None = None,
     search: str = Query("", max_length=100),
@@ -155,7 +173,7 @@ def events(
     return {"total": len(filtered), "items": filtered[offset : offset + limit]}
 
 
-@app.get("/api/events/{input_line}")
+@legacy.get("/api/events/{input_line}")
 def event(input_line: int):
     for item in rows():
         if item["input_line"] == input_line:
@@ -163,7 +181,7 @@ def event(input_line: int):
     raise HTTPException(404, "Event not found")
 
 
-@app.get("/api/connections")
+@legacy.get("/api/connections")
 def connections(outcome: Literal["TP", "FN", "FP", "TN"] | None = None):
     counts = Counter(
         (r["source_computer"], r["destination_computer"])
@@ -230,7 +248,7 @@ def cluster_rows():
         raise HTTPException(503, "Invalid hybrid cluster data.")
 
 
-@app.get("/api/clusters")
+@legacy.get("/api/clusters")
 def cluster_summary():
     import json
 
@@ -267,7 +285,7 @@ def cluster_summary():
     }
 
 
-@app.get("/api/clusters/{cluster_id}/events")
+@legacy.get("/api/clusters/{cluster_id}/events")
 def cluster_events(
     cluster_id: int,
     search: str = Query("", max_length=100),
@@ -305,7 +323,7 @@ def read_graph_views(path: str, mtime: int, size: int):
     return json.loads(Path(path).read_text())
 
 
-@app.get("/api/graphs/{input_line}")
+@legacy.get("/api/graphs/{input_line}")
 def event_graph(input_line: int):
     path = CLUSTERS / "graph_views.json"
     try:
@@ -324,7 +342,7 @@ def event_graph(input_line: int):
     return {**graph, "vocabulary": data["vocabulary"]}
 
 
-@app.get("/api/ready")
+@legacy.get("/api/ready")
 def ready():
     if REVIEW_MODE == "exp1":
         result = read_training_results(TRAINING)
@@ -334,10 +352,17 @@ def ready():
     return {"status": "ready", "events": summary["events"]}
 
 
+if REVIEW_MODE not in {"auth-only", "exp3", "exp4", "exp5"}:
+    app.include_router(legacy)
+
 # Optional same-origin web hosting for the single-server deployment.
 # Register this last so explicit API routes take precedence.
 WEB_DIR = os.environ.get("DEEPCASE_WEB_DIR")
 if WEB_DIR:
     from fastapi.staticfiles import StaticFiles
 
-    app.mount("/", StaticFiles(directory=WEB_DIR, html=True), name="web")
+    # A launch from api/ can expand $PWD/web/dist one level too deep.
+    web_path = Path(WEB_DIR).resolve()
+    if web_path == ROOT / "api/web/dist" and not web_path.exists():
+        web_path = ROOT / "web/dist"
+    app.mount("/", StaticFiles(directory=web_path, html=True), name="web")

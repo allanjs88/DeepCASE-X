@@ -1,0 +1,36 @@
+services:
+  db:
+    image: docker.io/library/postgres:16-alpine
+    environment:
+      POSTGRES_DB: deepcase
+      POSTGRES_USER: deepcase
+      POSTGRES_PASSWORD: "${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD before starting Compose}"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "deepcase", "-d", "deepcase"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+
+  api:
+    build:
+      context: .
+      dockerfile: Containerfile
+    ports:
+      - "127.0.0.1:${API_PORT:-8000}:8000"
+    environment:
+      DEEPCASE_REVIEW_MODE: auth-only
+      DEEPCASE_TRAINING_DIR: /app/run
+      DEEPCASE_WEB_DIR: /app/web/dist
+    volumes:
+      - "${AUTH_RUN_DIR:-../data/processed/auth-gpu-20261216-203013}:/app/run:ro,z"
+      - "../web/dist:/app/web/dist:ro,z"
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/api/health', timeout=3)"]
+      interval: 15s
+      timeout: 5s
+      retries: 4
+
+volumes:
+  postgres_data: {}
